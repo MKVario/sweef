@@ -62,7 +62,7 @@
 #include <Adafruit_SPIFlash.h>
 using namespace Adafruit_LittleFS_Namespace;
 
-#define FW_VERSION "2.10.43"
+#define FW_VERSION "2.10.44"
 unsigned long updateModusAb = 0;     // >0: Bootloader fuer Bluetooth-Update starten
 // Geschwindigkeit ueber Grund vom Handy-GPS ("gs=28.4" in km/h, jede Sekunde)
 volatile float gsKmh = -1;
@@ -1192,8 +1192,7 @@ const unsigned long VERST_NACHLAUF = 1500;   // ms Stille, bis er ausgeht
 const int VERST_ANLAUF = 30;                 // ms, die der Verstaerker zum Starten braucht
 bool verstAn = false;
 unsigned long verstZuletzt = 0;
-void sinusStop();
-void verstaerkerAus() { digitalWrite(PIN_VERST, LOW); verstAn = false; if (platine) sinusStop(); }
+void verstaerkerAus() { digitalWrite(PIN_VERST, LOW); verstAn = false; }
 void verstaerkerEin() {
   verstZuletzt = millis();
   if (!verstAn) { digitalWrite(PIN_VERST, HIGH); verstAn = true; delay(VERST_ANLAUF); }
@@ -1202,107 +1201,7 @@ void verstaerkerPruefen() {
   if (verstAn && aktFreq == 0 && millis() - verstZuletzt > VERST_NACHLAUF) verstaerkerAus();
 }
 
-// ---- Sinuston (nur Platine v5, ab 2.10.43) ----
-// Das Rechteck mit 3,3 V hat den PAM8302A (Verstaerkung 8 mit R31) weit uebersteuert:
-// abgeschnittenes Signal, ~1,5 W am kleinen Lautsprecher -> kratzig. Jetzt erzeugt der
-// PWM-Baustein per DMA einen Sinus (125 kHz Traeger, R30/C40 glaettet ihn). Die
-// Lautstaerke ist die Hoehe des Sinus; Stufe 6 bleibt knapp unter der Uebersteuerung.
-// In Tonpausen laeuft "Stille" (halbe Spannung) weiter, damit es nicht knackt.
-const uint16_t SIN_TOP = 128;                // 16 MHz / 128 = 125 kHz
-const int SIN_MAX = 660;                     // Werte pro Schwingung (125 kHz / 190 Hz)
-const int SINUS_LAUT[LAUT_STUFEN + 1] = {0, 18, 32, 56, 100, 170, 280};   // Promille von halber Spannung
-uint16_t sinPuffer[2][SIN_MAX];
-uint16_t sinStille[16];
-uint8_t sinAktiv = 0;
-bool sinLaeuft = false;
-
-void sinusSequenz(uint16_t* buf, int n) {
-  NRF_PWM_Type* p = NRF_PWM3;
-  if (!sinLaeuft) {
-    pinMode(PIN_TON, OUTPUT);
-    digitalWrite(PIN_TON, LOW);
-    p->PSEL.OUT[0] = g_ADigitalPinMap[PIN_TON];
-    p->PSEL.OUT[1] = 0xFFFFFFFFUL;
-    p->PSEL.OUT[2] = 0xFFFFFFFFUL;
-    p->PSEL.OUT[3] = 0xFFFFFFFFUL;
-    p->MODE = PWM_MODE_UPDOWN_Up;
-    p->PRESCALER = PWM_PRESCALER_PRESCALER_DIV_1;
-    p->COUNTERTOP = SIN_TOP;
-    p->LOOP = 1;
-    p->DECODER = (PWM_DECODER_LOAD_Common << PWM_DECODER_LOAD_Pos) | (PWM_DECODER_MODE_RefreshCount << PWM_DECODER_MODE_Pos);
-    for (int k = 0; k < 2; k++) {
-      p->SEQ[k].PTR = (uint32_t)buf;
-      p->SEQ[k].CNT = n;
-      p->SEQ[k].REFRESH = 0;
-      p->SEQ[k].ENDDELAY = 0;
-    }
-    p->SHORTS = PWM_SHORTS_LOOPSDONE_SEQSTART0_Msk;   // endlos: Folge 0, Folge 1, wieder von vorn
-    p->ENABLE = 1;
-    p->EVENTS_STOPPED = 0;
-    p->TASKS_SEQSTART[0] = 1;
-    sinLaeuft = true;
-  } else {
-    for (int k = 0; k < 2; k++) {                     // gilt ab dem naechsten Durchlauf
-      p->SEQ[k].PTR = (uint32_t)buf;
-      p->SEQ[k].CNT = n;
-    }
-  }
-}
-
-void sinusStop() {
-  NRF_PWM_Type* p = NRF_PWM3;
-  if (sinLaeuft) {
-    p->SHORTS = 0;
-    p->EVENTS_STOPPED = 0;
-    p->TASKS_STOP = 1;
-    unsigned long t0 = micros();
-    while (!p->EVENTS_STOPPED && micros() - t0 < 2000) {}
-    p->ENABLE = 0;
-    p->PSEL.OUT[0] = 0xFFFFFFFFUL;
-    sinLaeuft = false;
-  }
-  pinMode(PIN_TON, OUTPUT);
-  digitalWrite(PIN_TON, LOW);
-}
-
-// Sinustabelle mit Fehlerweitergabe: die Rundungsfehler wandern zu hohen Frequenzen,
-// die der Filter wegnimmt -> auch leise Stufen bleiben sauber.
-void sinusTabelle(uint16_t* buf, int n, int promille) {
-  float amp = (SIN_TOP / 2) * promille / 1000.0f;
-  float fehler = 0;
-  for (int durchlauf = 0; durchlauf < 2; durchlauf++) {
-    for (int i = 0; i < n; i++) {
-      float soll = SIN_TOP / 2 + amp * sinf(2.0f * PI * i / n) + fehler;
-      int q = constrain((int)lroundf(soll), 0, (int)SIN_TOP);
-      fehler = soll - q;
-      buf[i] = (uint16_t)q;
-    }
-  }
-}
-
-void sinusTon(int freq, int stufe) {
-  if (freq <= 0 || stufe <= 0) {
-    if (sinLaeuft) {                                  // Stille statt Abschalten: kein Knacken
-      for (int i = 0; i < 16; i++) sinStille[i] = SIN_TOP / 2;
-      sinusSequenz(sinStille, 16);
-    }
-    if (verstAn) verstZuletzt = millis();
-    return;
-  }
-  if (!sinLaeuft) {                                   // erst halbe Spannung, dann Verstaerker an
-    for (int i = 0; i < 16; i++) sinStille[i] = SIN_TOP / 2;
-    sinusSequenz(sinStille, 16);
-  }
-  verstaerkerEin();
-  int n = constrain((int)((125000L + freq / 2) / freq), 8, SIN_MAX);
-  uint8_t b = sinAktiv ^ 1;
-  sinusTabelle(sinPuffer[b], n, SINUS_LAUT[constrain(stufe, 0, LAUT_STUFEN)]);
-  sinusSequenz(sinPuffer[b], n);
-  sinAktiv = b;
-}
-
 void tonAusgeben(int freq, int stufe) {
-  if (platine) { sinusTon(freq, stufe); return; }    // Platine v5: Sinus
   if (freq <= 0 || stufe <= 0) {
     HwPWM3.stop();                        // Ausgang bleibt LOW = Ruhe
     if (verstAn) verstZuletzt = millis(); // Nachlauf ab Ende des Tons
@@ -3447,17 +3346,12 @@ void setup() {
   digitalWrite(PIN_VERST, LOW);
   pinMode(PIN_TASTE1, INPUT_PULLUP);
   pinMode(PIN_TASTE2, INPUT_PULLUP);
+  HwPWM3.setClockDiv(PWM_PRESCALER_PRESCALER_DIV_1);   // 16 MHz
+  HwPWM3.addPin(PIN_TON);
 
   Serial.begin(115200);
   Wire.begin();
   platine = platineErkennen();
-  if (!platine) {                    // Testbrett: Rechteckton wie bisher; Platine v5: Sinus (NRF_PWM3 direkt)
-    HwPWM3.setClockDiv(PWM_PRESCALER_PRESCALER_DIV_1);   // 16 MHz
-    HwPWM3.addPin(PIN_TON);
-  } else {
-    pinMode(PIN_TON, OUTPUT);
-    digitalWrite(PIN_TON, LOW);
-  }
   if (platine) {                     // Platine v5: 13 V an, Display-Reset (>10 us), loslassen
     pinMode(PIN_BOOST_EIN, OUTPUT);
     pinMode(PIN_OLED_RES, OUTPUT);

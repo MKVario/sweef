@@ -1,6 +1,6 @@
 # Sweef – Soaring-Vario (Projektgedächtnis für Claude Code)
 
-Stand: 29.11.2026 · Firmware **2.10.43** · App **1.0.33** · Release `v2.10.43-app33`
+Stand: 29.11.2026 · Firmware **2.10.44** · App **1.0.33** · Release `v2.10.44-app33`
 
 ## Wer, was, wofür
 - **Mathias** (GitHub `MKVario`): Elektrotechniker, Servicetechniker. Löten ist seine Stärke. **Er programmiert nicht selbst.** Code, Builds und Releases macht Claude.
@@ -95,7 +95,7 @@ tools/test_sketches/                    kleine Arduino-Testprogramme
 - Flash-Start: `qspiAus()` + `speicherPerHand()` (Bit-Bang-Reset 0xFF,0x66,0x99,0xAB) vor `flash.begin` – behebt „Daten fehlt“ nach USB-Reset. Selbsttest zeigt dann „OK*“ wenn gerettet.
 - `selbsttest()` (beide Tasten 5 s): Druck, Lage, Daten, auf Platine zusätzlich Kompass und Strom, Akku.
 - Lautstärke Testbrett: `LAUT_TABELLE {0,15,30,60,125,250,500}` = Rechteck-Tastgrad in ‰ (`HwPWM3`).
-- Ton Platine v5 (ab 2.10.43): **Sinus** per `NRF_PWM3` + EasyDMA (`sinusTon/sinusSequenz/sinusTabelle`, 125 kHz Träger, Tabelle mit Fehlerweitergabe), Lautstärke = Amplitude `SINUS_LAUT {0,18,32,56,100,170,280}` ‰ von halber Spannung. Grund: Rechteck 3,3 V übersteuerte den PAM8302A (Verstärkung 2·80k/(10k+R31 10k) = 8, Filter R30 1k/C40 33n ≈ 4,8 kHz) → kratzig, ~400 mA. In Pausen läuft „Stille“ (halbe Spannung) weiter, `verstaerkerAus()` stoppt den PWM. Falls Stufe 6 noch kratzt: `SINUS_LAUT` oben senken oder R31 auf 68–100 k.
+- Ton: 2.10.43 hatte einen Sinuston per `NRF_PWM3` + EasyDMA (125 kHz Träger) – klang „komisch knisternd“, daher in **2.10.44 zurück zum Rechteck** (Code im Commit 443ba8f). Vermutung Kratzen: Übersteuerung des PAM8302A (Verstärkung 2·80k/(10k+R31 10k) = 8, Filter R30 1k/C40 33n ≈ 4,8 kHz) oder defekter Lautsprecher – Mathias prüft den Lautsprecher. Abhilfe Hardware: R31 auf 68–100 k.
 - Einstellungen: Tabelle `EINST[]` (Kürzel, Typ, Zeiger, min, max), Text max. ~300 Zeichen (`chrEinst.setMaxLen(300)`, knapp!).
 - BLE-Dienst `7e5e0001-…`: Einstellungen `…0002`, Befehle `…0003`, Live `…0004` (max. 150 Zeichen), Daten/Flüge `…0005`, Info `…0006`. Nur eine Verbindung.
 - Live-String u. a. `ak` (%), `av` (mV), `ld` (lädt), `us` (USB), auf Platine `ma` (0,1 mA), `mh` (0,1 mAh). Info-String u. a. `tr=grund,sek,anzahl`, `aw=n`.

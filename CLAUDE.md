@@ -1,6 +1,6 @@
 # Sweef – Soaring-Vario (Projektgedächtnis für Claude Code)
 
-Stand: 12.11.2026 · Firmware **2.10.41** · App **1.0.33** · Release `v2.10.41-app33`
+Stand: 29.11.2026 · Firmware **2.10.42** · App **1.0.33** · Release `v2.10.42-app33`
 
 ## Wer, was, wofür
 - **Mathias** (GitHub `MKVario`): Elektrotechniker, Servicetechniker. Löten ist seine Stärke. **Er programmiert nicht selbst.** Code, Builds und Releases macht Claude.
@@ -89,6 +89,7 @@ tools/test_sketches/                    kleine Arduino-Testprogramme
 - `platineErkennen()`, `anzeigeStrom(bool)` (Boost D7 + PowerSave), `displayTakt()` mit `TAKT_VARIANTEN[8][3]` (D5/D9/DB; Variante 0 = Datenblatt 0x80/0x1D/0x35), Einstellung `dk`.
 - Display-Init Platine: D7 HIGH → Reset-Puls D6 → `initDisplay` → `0xAD 0x80` (interne Ladepumpe aus) → `displayTakt()` → clear → PowerSave 0. Aus: Display aus, dann VPP aus.
 - `kontrast()`: Helligkeit % quadratisch auf 1…255.
+- Großes Display: Hauptbild seit 2.10.42 um `OBEN = 4` Pixel nach oben (passend zum Gehäusefenster).
 - INA226: `inaSchreiben/inaLesen/inaSchlafen` (0x4120 = Power-Down), `stromMessen()` 1×/s Einzelmessung (Config 0x4527, 16× Mittelung), `verbrauchMah` ab Abziehen des USB-Kabels.
 - `tiefschlaf()`: Flash DPD, Verstärker aus, Display aus, INA aus, D6 LOW, DPS idle, IMU aus, `systemOff(PIN_TASTE1, LOW)`.
 - Flash-Start: `qspiAus()` + `speicherPerHand()` (Bit-Bang-Reset 0xFF,0x66,0x99,0xAB) vor `flash.begin` – behebt „Daten fehlt“ nach USB-Reset. Selbsttest zeigt dann „OK*“ wenn gerettet.
@@ -105,6 +106,20 @@ tools/test_sketches/                    kleine Arduino-Testprogramme
 - Einstellungen: Array `FELDER` in index.html (`[kürzel, gruppe, titel, einheit, min, max, schritt, typ, hilfe]`).
 - Akku-Protokoll: 1 Punkt/Minute, CSV `Datum;Uhrzeit;Minuten;Akku_%;Spannung_V;Laedt;USB;Strom_mA;Verbraucht_mAh`. Schalter „Strom anzeigen“ (nur App, `localStorage sweefStrom`).
 - Windows: Wenn Windows das Sweef gekoppelt hat, bekommt Web Bluetooth keine Live-Daten → Gerät in Windows entfernen. Laptop-Deckel: „Nichts unternehmen“.
+
+## Gehäuse (Fusion 360, Stand 29.11.2026)
+- Fusion: Admin Project → Dokument **„Vario“** (ungespeichert erst nach Ansage speichern!). Dateien: `D:\3D\Vario\Gehaeuse gedreht\` (nur **STEP**, kein STL/f3d doppelt).
+- Mathias' Original-Gehäuse (Körper136 + „Gehaeuse einfarbig“ bei x +50) nicht anfassen. Komponenten von Claude: „Gehaeuse gedreht v2“ (x −60), **„Front gedreht +5mm“ (x −110, aktuelle Hauptvariante)**, „Front gedreht +7mm“ (x −160), „Deckel v2/+5mm/+7mm“ (gleiche x-Lage), „Schablone PETG-Scheibe“ (x −210). „Gehaeuse gedreht (Entwurf)“ = verworfen, ausgeblendet.
+- Koordinaten (mm, Komponente): y nach oben (Gerät), x quer, z = Tiefe; Front außen z −2, Front innen z 0, Rand z 13. Blick von vorne spiegelt x: **„von vorne rechts“ = −x**. Außen x ±19,15, y −41,65…33,25 (74,9 mm), Rundung unten R10 (Mitte ±9,15/−31,65), oben +5: R11,5 / +7: R9,5 / v2: R14. Wand 1,5 (v2: 2,0), Front 2,0.
+- Aufbau (gedreht): Platine + Display um 180° gedreht (Firmware: „Display drehen“ an), Lasche oben, Platine y −18…28,2. Glas (33,9 × 37,3 × 1,45, hängt nur am FPC, nicht verklebt) +5: y −12,55…24,75; Glastasche x ±17,15, z −1…0, ohne Eckrundungen; FPC-Schlitz oben x ±6,5. Fenster +5: x ±13,53, y −10,25…16,81 (oben 1 mm kleiner gemacht). PETG-Scheibe 0,7 mm: Tasche z −1,7…−1,0, 34,3 × 31,66 (Fenster ±2,3 mm in y); Schablone 34,1 × 31,46.
+- Taster M12x1 bei (±9,15 / −27,75), modelliertes Gewinde ISO M12x1 6H + Versatz 0,2 mm im Ø (Teststück „2“ passt perfekt). Gewinde mit **0,12 mm** Schicht drucken (Höhenbereich-Modifikator 0…2,2 mm, Rest 0,2) – noch von Mathias zu bestätigen.
+- USB-C-Fenster in −x-Wand: y 2,61…12,35, z 4,35…8,05, volle Rundungen (Buchse 3,3 mm hoch).
+- Lautsprecher 15 × 10 × 3 (Rundungen R5, Kabel 0,8 mm, Kabel kommt an der Magnetseite raus): steht hochkant, Membran zur Bodenwand. Kammer innen x ±7,9, Tiefe 4,2 (y −40,15…−35,95), Wände 1 mm bis z 10,5, untere/obere Ecken im Gitter nach R5,2. Kabelschlitz −x-Seite an der Rückwand (y −37,95…−35,95), ab z 3 offen. Gitter: 7 senkrechte Schlitze 1,2 breit, z 0,6…9,8, Rand folgt der Lautsprecher-Rundung.
+- Dome M2-Einschmelzgewinde (Ø5,5, Loch Ø3,2 × 5 tief, ab Absatz 4,2): unten (±14,67 / −36,28) ab z 0; oben (±9,3 / 30,25), Lücke 13,1 mm fürs FPC, hängen ab z 4,5 (über Lasche + FPC-Stecker) mit 45°-Kegel.
+- Dichtung: Absatz im Rand z 12,2…13 (außen 0,5 mm Lippe bleibt), TPU-Dichtung bündig (Körper „Dichtung TPU“, Multi-Material). Deckel 2 mm (z 13…15), M2-Senkkopf (Ø2,4 + 90°-Senkung Ø4,2), Kragen innen 1 × 2,3 mm (0,2 Luft, an Domen ausgespart), Feder 0,6 × 0,4 mittig über der Dichtung. Über der Kammer PETG-Stempel + TPU-Polster (z 10,2…11,2, 0,3 Pressung) mit Zunge in den Kabelschlitz bis z 3,6.
+- Exporte: normal (Gehäuse+TPU bzw. Deckel+TPU als getrennte Körper) und `*_ein_teil.step` (alles PETG, zum Testen).
+- **Fusion-Fallen:** Vor STEP-Export **nichts isolieren/ausblenden** – ausgeblendete Komponenten werden leer exportiert (~4 KB)! Dateigröße prüfen. Skript bricht ab → ganze Transaktion zurück. Profilwahl bei Ringen nicht über Schwerpunkt (liegt in der Mitte). Profil-Zugriff auf Features von Mathias kann Fehler werfen → try/except. Neue Features immer ans Ende (`timeline.moveToEnd()`); später hinzugefügte Ränder überdecken frühere Ausschnitte → Ausschnitt neu schneiden.
+- Bei Unklarheit zur Richtung („höher“, „unten“) erst nachfragen oder Foto abwarten.
 
 ## Offene Aufgaben (Reihenfolge)
 1. **Display-Takt-Test auswerten:** Mathias misst Stufen 0–7 (`dk`) – Strom + Bild ok? Beste Stufe fest einbauen, Regler wieder entfernen.

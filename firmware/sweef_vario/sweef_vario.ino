@@ -62,7 +62,7 @@
 #include <Adafruit_SPIFlash.h>
 using namespace Adafruit_LittleFS_Namespace;
 
-#define FW_VERSION "2.10.44"
+#define FW_VERSION "2.10.45"
 unsigned long updateModusAb = 0;     // >0: Bootloader fuer Bluetooth-Update starten
 // Geschwindigkeit ueber Grund vom Handy-GPS ("gs=28.4" in km/h, jede Sekunde)
 volatile float gsKmh = -1;
@@ -141,6 +141,9 @@ const float PFEIL_MAX    = 120.0;  // hoechstes Tempo in Pixel pro Sekunde
 // 500 = am lautesten. Jede Stufe darunter ist etwa halb so laut.
 const int   LAUT_STUFEN  = 6;
 const int   LAUT_TABELLE[LAUT_STUFEN + 1] = {0, 15, 30, 60, 125, 250, 500};
+// Platine v5: Verstaerker PAM8302A mit Verstaerkung 8 am Akku. Ab ca. 7,5 % Tastgrad
+// wird er uebersteuert (Kratzen, ~400 mA). Daher hier feinere Stufen bis 7,5 % (~1 W).
+const int   LAUT_TABELLE_PLATINE[LAUT_STUFEN + 1] = {0, 8, 15, 25, 40, 55, 75};
 const int   LAUT_START   = 4;     // Stufe beim allerersten Einschalten
 
 // Bedienung (Zeiten in Millisekunden)
@@ -1211,7 +1214,8 @@ void tonAusgeben(int freq, int stufe) {
   uint32_t top = 16000000UL / (uint32_t)freq;
   if (top > 32767) top = 32767;
   HwPWM3.setMaxValue(top);
-  HwPWM3.writePin(PIN_TON, top * LAUT_TABELLE[stufe] / 1000);
+  int anteil = platine ? LAUT_TABELLE_PLATINE[stufe] : LAUT_TABELLE[stufe];
+  HwPWM3.writePin(PIN_TON, top * anteil / 1000);
 }
 
 void tonEin(int freq) {

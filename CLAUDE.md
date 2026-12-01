@@ -1,6 +1,6 @@
 # Sweef – Soaring-Vario (Projektgedächtnis für Claude Code)
 
-Stand: 29.11.2026 · Firmware **2.10.44** · App **1.0.33** · Release `v2.10.44-app33`
+Stand: 01.12.2026 · Firmware **2.10.45** · App **1.0.33** · Release `v2.10.45-app33`
 
 ## Wer, was, wofür
 - **Mathias** (GitHub `MKVario`): Elektrotechniker, Servicetechniker. Löten ist seine Stärke. **Er programmiert nicht selbst.** Code, Builds und Releases macht Claude.
@@ -95,6 +95,7 @@ tools/test_sketches/                    kleine Arduino-Testprogramme
 - Flash-Start: `qspiAus()` + `speicherPerHand()` (Bit-Bang-Reset 0xFF,0x66,0x99,0xAB) vor `flash.begin` – behebt „Daten fehlt“ nach USB-Reset. Selbsttest zeigt dann „OK*“ wenn gerettet.
 - `selbsttest()` (beide Tasten 5 s): Druck, Lage, Daten, auf Platine zusätzlich Kompass und Strom, Akku.
 - Lautstärke Testbrett: `LAUT_TABELLE {0,15,30,60,125,250,500}` = Rechteck-Tastgrad in ‰ (`HwPWM3`).
+- **Seit 2.10.45 auf der Platine eigene Tabelle** `LAUT_TABELLE_PLATINE {0,8,15,25,40,55,75}` ‰ (max. 7,5 % ≈ 1 W), weil der PAM8302A (Verstärkung 8) darüber übersteuert. Neuer Lautsprecher (1.12.) hat das Kratzen nicht behoben → Ursache Übersteuerung.
 - Ton: 2.10.43 hatte einen Sinuston per `NRF_PWM3` + EasyDMA (125 kHz Träger) – klang „komisch knisternd“, daher in **2.10.44 zurück zum Rechteck** (Code im Commit 443ba8f). Vermutung Kratzen: Übersteuerung des PAM8302A (Verstärkung 2·80k/(10k+R31 10k) = 8, Filter R30 1k/C40 33n ≈ 4,8 kHz) oder defekter Lautsprecher – Mathias prüft den Lautsprecher. Abhilfe Hardware: R31 auf 68–100 k.
 - Einstellungen: Tabelle `EINST[]` (Kürzel, Typ, Zeiger, min, max), Text max. ~300 Zeichen (`chrEinst.setMaxLen(300)`, knapp!).
 - BLE-Dienst `7e5e0001-…`: Einstellungen `…0002`, Befehle `…0003`, Live `…0004` (max. 150 Zeichen), Daten/Flüge `…0005`, Info `…0006`. Nur eine Verbindung.

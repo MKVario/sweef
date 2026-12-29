@@ -1,6 +1,6 @@
 # Sweef – Soaring-Vario (Projektgedächtnis für Claude Code)
 
-Stand: 01.12.2026 · Firmware **2.10.46** · App **1.0.33** · Release `v2.10.46-app33`
+Stand: 29.12.2026 · Firmware **2.10.47** · App **1.0.33** · Release `v2.10.47-app33`
 
 ## Wer, was, wofür
 - **Mathias** (GitHub `MKVario`): Elektrotechniker, Servicetechniker. Löten ist seine Stärke. **Er programmiert nicht selbst.** Code, Builds und Releases macht Claude.
@@ -88,6 +88,7 @@ tools/test_sketches/                    kleine Arduino-Testprogramme
 - `FW_VERSION`, `DISPLAY_KLEIN`, Pin-Defines oben in der Datei.
 - `platineErkennen()`, `anzeigeStrom(bool)` (Boost D7 + PowerSave), `displayTakt()` mit `TAKT_VARIANTEN[8][3]` (D5/D9/DB; Variante 0 = Datenblatt 0x80/0x1D/0x35), Einstellung `dk`.
 - Display-Init Platine: D7 HIGH → Reset-Puls D6 → `initDisplay` → `0xAD 0x80` (interne Ladepumpe aus) → `displayTakt()` → clear → PowerSave 0. Aus: Display aus, dann VPP aus.
+- **2.10.47 (29.12.): Display ging beim Verstellen per App aus** (Meldung Mathias). Vermutete Ursache: `displayAusrichten()` schickte bei JEDER Einstellung D5/D9/DB bei laufendem Bild. Jetzt: nur bei `dr`/`hl`/`dk`/`reset`, Takt nur wenn die Variante wechselt (Bild kurz aus/ein), „Display ein“ (0xAF) alle 5 s wiederholt, Verstellen per App zählt als Tastendruck (`letzteTaste`, wegen `ds`), Lesepuffer `/einst` 240 → 320. Bestätigung am Gerät durch Mathias steht aus.
 - `kontrast()`: Helligkeit % quadratisch auf 1…255.
 - Großes Display: Hauptbild seit 2.10.42 um `OBEN = 4` Pixel nach oben (passend zum Gehäusefenster).
 - INA226: `inaSchreiben/inaLesen/inaSchlafen` (0x4120 = Power-Down), `stromMessen()` 1×/s Einzelmessung (Config 0x4527, 16× Mittelung), `verbrauchMah` ab Abziehen des USB-Kabels.

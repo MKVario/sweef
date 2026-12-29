@@ -62,7 +62,7 @@
 #include <Adafruit_SPIFlash.h>
 using namespace Adafruit_LittleFS_Namespace;
 
-#define FW_VERSION "2.10.46"
+#define FW_VERSION "2.10.47"
 unsigned long updateModusAb = 0;     // >0: Bootloader fuer Bluetooth-Update starten
 // Geschwindigkeit ueber Grund vom Handy-GPS ("gs=28.4" in km/h, jede Sekunde)
 volatile float gsKmh = -1;
@@ -259,9 +259,11 @@ const uint8_t TAKT_VARIANTEN[][3] = {
   {0x30, 0x11, 0x20},   // 6 Vorladung kurz
   {0x00, 0x22, 0x20},   // 7 Takt minimal
 };
+int taktGesendet = -1;                 // zuletzt ans Displayglas geschickte Variante
 void displayTakt() {
   if (!platine) return;
   int v = constrain(DISPLAY_TAKT, 0, 7);
+  taktGesendet = v;
   anzeige.sendF("ca", 0xD5, TAKT_VARIANTEN[v][0]);
   anzeige.sendF("ca", 0xD9, TAKT_VARIANTEN[v][1]);
   anzeige.sendF("ca", 0xDB, TAKT_VARIANTEN[v][2]);
@@ -1677,6 +1679,11 @@ void anzeigeWeiter() {
   if (naechsteZeile >= 8) {
     if (millis() - letztesBild >= (unsigned long)anzeigeTakt()) {
       letztesBild = millis();
+      static unsigned long letztesEin = 0;       // alle 5 s "Display ein" wiederholen: ging es
+      if (millis() - letztesEin >= 5000) {       // durch eine Stoerung aus, kommt es von selbst wieder
+        letztesEin = millis();
+        anzeige.setPowerSave(0);
+      }
       bildZeichnen();
       naechsteZeile = 0;
     }
@@ -1793,7 +1800,13 @@ uint8_t kontrast() {
 void displayAusrichten() {
   anzeige.setDisplayRotation(DISPLAY_DREHEN ? U8G2_R2 : U8G2_R0);
   anzeige.setContrast(kontrast());
-  displayTakt();
+  // Takt/Vorladung/VCOMH nur senden, wenn die Variante wirklich gewechselt hat,
+  // und nur bei ausgeschaltetem Bild (im laufenden Betrieb kann es dunkel bleiben)
+  if (platine && taktGesendet != constrain(DISPLAY_TAKT, 0, 7)) {
+    anzeige.setPowerSave(1);
+    displayTakt();
+    if (!displayAus) anzeige.setPowerSave(0);
+  }
 }
 
 int textMitte(const char* t) { return (BR - anzeige.getUTF8Width(t)) / 2; }
@@ -2147,6 +2160,11 @@ void anzeigeWeiter() {
   if (naechsteZeile >= letzteZeile) {
     if (millis() - letztesBild >= (unsigned long)anzeigeTakt()) {
       letztesBild = millis();
+      static unsigned long letztesEin = 0;       // alle 5 s "Display ein" wiederholen: ging es
+      if (millis() - letztesEin >= 5000) {       // durch eine Stoerung aus, kommt es von selbst wieder
+        letztesEin = millis();
+        anzeige.setPowerSave(0);
+      }
       bildZeichnen();
       naechsteZeile = 0;
       letzteZeile = 8;
@@ -2644,6 +2662,7 @@ void einstAnHandy() {             // Einstellungs-Kanal aktualisieren
 void belastungSetzen(int stufe);
 void befehlAusfuehren(char* text, bool mitWirkung) {
   bool geaendert = false;
+  bool displayNeu = false;                 // Drehen, Helligkeit oder Takt geaendert
   char* rest = text;
   char* teil;
   while ((teil = strtok_r(rest, ";\n\r", &rest)) != NULL) {
@@ -2651,7 +2670,7 @@ void befehlAusfuehren(char* text, bool mitWirkung) {
     if (!gleich) {
       if (mitWirkung && strcmp(teil, "reset") == 0) {          // Grundeinstellung
         for (int i = 0; i < ANZ_EINST; i++) einstSetzen(i, standardWerte[i]);
-        geaendert = true;
+        geaendert = displayNeu = true;
       } else if (mitWirkung && strcmp(teil, "fl_liste") == 0) {  // Flugliste senden
         sendeArt = 1; sendeIdx = 0;
         schnellBis = millis() + 5000;
@@ -2729,11 +2748,14 @@ void befehlAusfuehren(char* text, bool mitWirkung) {
       if (strcmp(name, EINST[i].kurz) == 0) {
         einstSetzen(i, wert);
         geaendert = true;
+        if (EINST[i].wert == (void*)&DISPLAY_DREHEN || EINST[i].wert == (void*)&HELLIGKEIT ||
+            EINST[i].wert == (void*)&DISPLAY_TAKT) displayNeu = true;
       }
     }
   }
-  if (geaendert) displayAusrichten();
+  if (displayNeu) displayAusrichten();
   if (geaendert && mitWirkung) {
+    letzteTaste = millis();                   // Verstellen per Handy zaehlt wie ein Tastendruck
     einstSpeichernUm = millis() + 1500;       // gleich speichern
     einstAnHandy();
   }
@@ -2743,7 +2765,7 @@ void einstLaden() {
   for (int i = 0; i < ANZ_EINST; i++) standardWerte[i] = einstHolen(i);
   Adafruit_LittleFS_Namespace::File f(InternalFS);
   if (f.open("/einst", FILE_O_READ)) {
-    char buf[240];
+    char buf[320];                            // muss laenger sein als der Text in einstSpeichern()
     int n = f.read(buf, sizeof(buf) - 1);
     f.close();
     if (n > 0) {
